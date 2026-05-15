@@ -1,0 +1,63 @@
+{
+  "entities": {
+    "Customer": {
+      "title": "Customer",
+      "description": "A patron of the carinderia.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Customer's name" },
+        "qrId": { "type": "string", "description": "Unique identifier for the QR code" },
+        "currentTaps": { "type": "integer", "description": "Current count in the 1-10 reward cycle", "minimum": 0, "maximum": 10 },
+        "totalTaps": { "type": "integer", "description": "Total visits ever" },
+        "totalDebt": { "type": "number", "description": "Current unpaid balance" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "qrId", "currentTaps", "totalTaps", "totalDebt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A transaction recording a meal purchase.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "description": "ID of the customer" },
+        "items": { "type": "array", "description": "List of ordered food items" },
+        "subtotal": { "type": "number", "description": "Price before discount" },
+        "discount": { "type": "number", "description": "Amount subtracted via rewards" },
+        "total": { "type": "number", "description": "Final price after rewards" },
+        "status": { "type": "string", "enum": ["PAID", "PENDING_PAYMENT"], "description": "Payment status" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "items", "subtotal", "discount", "total", "status"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Standard food items available in the carinderia with stock tracking.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "price": { "type": "number" },
+        "cost": { "type": "number" },
+        "category": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "stock": { "type": "integer" },
+        "minStock": { "type": "integer" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["name", "price", "category", "stock", "minStock", "active"]
+    }
+  },
+  "firestore": {
+    "customers": {
+      "schema": "Customer",
+      "description": "Registry of loyalty members"
+    },
+    "orders": {
+      "schema": "Order",
+      "description": "History of all food sales"
+    },
+    "menu": {
+      "schema": "MenuItem",
+      "description": "Available dishes"
+    }
+  }
+}

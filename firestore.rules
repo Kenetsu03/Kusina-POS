@@ -1,0 +1,97 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hash Helper
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // --- Customers ---
+    function isValidCustomer(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 100
+          && data.qrId is string && data.qrId.size() <= 64
+          && data.currentTaps is int && data.currentTaps >= 0 && data.currentTaps <= 10
+          && data.totalTaps is int && data.totalTaps >= 0
+          && data.totalDebt is number && data.totalDebt >= 0
+          && data.createdAt is timestamp;
+    }
+
+    match /customers/{customerId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidCustomer(incoming()) 
+                     && incoming().currentTaps == 0 
+                     && incoming().totalTaps == 0 
+                     && incoming().totalDebt == 0
+                     && incoming().createdAt == request.time;
+      allow update: if isSignedIn() && isValidCustomer(incoming())
+                     && incoming().createdAt == existing().createdAt
+                     && (
+                       // Action: Log Tap / Update Debt
+                       incoming().diff(existing()).affectedKeys().hasOnly(['currentTaps', 'totalTaps', 'totalDebt', 'updatedAt'])
+                     );
+      allow delete: if false; // Archive instead
+    }
+
+    // --- Orders ---
+    function isValidOrder(data) {
+      return data.customerId is string
+          && data.subtotal is number && data.subtotal >= 0
+          && data.discount is number && data.discount >= 0
+          && data.total is number && data.total >= 0
+          && data.status in ['PAID', 'PENDING_PAYMENT']
+          && data.createdAt is timestamp;
+    }
+
+    match /orders/{orderId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidOrder(incoming())
+                     && incoming().createdAt == request.time;
+      allow update: if isSignedIn() && isValidOrder(incoming())
+                     && existing().status == 'PENDING_PAYMENT'
+                     && (
+                       // Action: Finalize Payment
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                     );
+      allow delete: if false;
+    }
+
+    // --- Menu ---
+    function isValidMenuItem(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 100
+          && data.price is number && data.price >= 0
+          && data.category is string && data.category.size() > 0
+          && (data.get('imageUrl', '') is string)
+          && data.stock is number
+          && data.minStock is number
+          && data.active is bool;
+    }
+
+    match /menu/{itemId} {
+      allow read: if true; // Publicly viewable
+      allow create: if isSignedIn() && isValidMenuItem(incoming());
+      allow update: if isSignedIn() && (
+        // Action: Quick Stock Update (Must check before full validation in case of missing fields in legacy docs)
+        (incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])) ||
+        isValidMenuItem(incoming())
+      );
+      allow delete: if isSignedIn();
+    }
+  }
+}
